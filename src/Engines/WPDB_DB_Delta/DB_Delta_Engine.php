@@ -100,11 +100,20 @@ class DB_Delta_Engine implements Engine {
 		// Generate the query from the passed schema.
 		$query = $this->create_table_query( $schema );
 
+		// dbDelta reads a foreign key as a column on an existing table, so they are added after.
+		$table_exists = $this->table_exists();
+		if ( $table_exists ) {
+			$query = $this->compile_create_sql_query( false );
+		}
+
 		// Include WP dbDelta.
 		require_once ABSPATH . 'wp-admin/includes/upgrade.php';
 
 		\ob_start();
 		dbDelta( $query );
+		if ( $table_exists && '' === $this->wpdb->last_error ) {
+			$this->add_missing_foreign_keys();
+		}
 		$output = \ob_get_clean();
 
 		// If output captured, throw.
@@ -196,9 +205,10 @@ class DB_Delta_Engine implements Engine {
 	/**
 	 * Compiles the SQL query used to create a table.
 	 *
+	 * @param bool $with_foreign_keys
 	 * @return string
 	 */
-	protected function compile_create_sql_query(): string {
+	protected function compile_create_sql_query( bool $with_foreign_keys = true ): string {
 
 		// Compile query partials.
 		$table   = $this->schema->get_table_name();
@@ -206,14 +216,64 @@ class DB_Delta_Engine implements Engine {
 			',' . PHP_EOL,
 			array_merge(
 				$this->translator->translate_columns( $this->schema ),
-				$this->translator->translate_indexes( $this->schema )
+				$this->translator->translate_indexes( $this->schema, $with_foreign_keys )
 			)
 		);
 		$collate = $this->wpdb->collate;
 
 		return <<<SQL
 CREATE TABLE $table (
-$body ) COLLATE $collate 
+$body ) COLLATE $collate
 SQL;
+	}
+
+	/**
+	 * Checks if the table exists, the same way dbDelta does.
+	 *
+	 * @return bool
+	 */
+	protected function table_exists(): bool {
+		$suppress = $this->wpdb->suppress_errors();
+		// phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared -- table name can not be a placeholder.
+		$columns = $this->wpdb->get_results( "DESCRIBE {$this->schema->get_table_name()};" );
+		$this->wpdb->suppress_errors( $suppress );
+
+		return ! empty( $columns );
+	}
+
+	/**
+	 * Adds any foreign key in the schema that the existing table does not have.
+	 *
+	 * @return void
+	 */
+	protected function add_missing_foreign_keys(): void {
+		$table = $this->schema->get_table_name();
+
+		// Existing keys as column|reference table|reference column.
+		$existing = $this->wpdb->get_col(
+			$this->wpdb->prepare(
+				"SELECT LOWER(CONCAT(COLUMN_NAME, '|', REFERENCED_TABLE_NAME, '|', REFERENCED_COLUMN_NAME))
+				FROM information_schema.KEY_COLUMN_USAGE
+				WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = %s AND REFERENCED_TABLE_NAME IS NOT NULL",
+				$table
+			)
+		);
+
+		$queries = $this->translator->translate_foreign_keys( $this->schema );
+
+		foreach ( $this->schema->get_foreign_keys() as $key => $foreign_key ) {
+			$signature = \strtolower( "{$foreign_key->get_column()}|{$foreign_key->get_reference_table()}|{$foreign_key->get_reference_column()}" );
+			if ( in_array( $signature, $existing, true ) ) {
+				continue;
+			}
+
+			// phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared -- table name can not be a placeholder.
+			$this->wpdb->query( "ALTER TABLE {$table} ADD {$queries[ $key ]}" );
+
+			// Stop so the error is not cleared by the next query.
+			if ( '' !== $this->wpdb->last_error ) {
+				return;
+			}
+		}
 	}
 }
