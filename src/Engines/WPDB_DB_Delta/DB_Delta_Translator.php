@@ -61,14 +61,25 @@ class DB_Delta_Translator {
 	 * Should translate all Primary, Indexes and Foreign Keys
 	 *
 	 * @param \PinkCrab\Table_Builder\Schema $schema
+	 * @param bool $with_foreign_keys
 	 * @return array<string>
 	 */
-	public function translate_indexes( Schema $schema ): array {
+	public function translate_indexes( Schema $schema, bool $with_foreign_keys = true ): array {
 		return array_merge(
 			$this->transform_primary( $schema ),
 			$this->transform_indexes( $schema ),
-			$this->transform_foreign_keys( $schema )
+			$with_foreign_keys ? $this->transform_foreign_keys( $schema ) : array()
 		);
+	}
+
+	/**
+	 * Returns the parsed strings for all foreign keys, keyed as Schema::get_foreign_keys().
+	 *
+	 * @param \PinkCrab\Table_Builder\Schema $schema
+	 * @return array<string>
+	 */
+	public function translate_foreign_keys( Schema $schema ): array {
+		return $this->transform_foreign_keys( $schema );
 	}
 
 		/**

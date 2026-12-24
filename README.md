@@ -263,6 +263,7 @@ http://www.opensource.org/licenses/mit-license.html
 </details>
 
 ## Change Log ##
+* 1.2.2 - Fixed upgrading an existing table that has a foreign key, which failed as dbDelta read the foreign key as a column. Foreign keys are now added after dbDelta has run.
 * 1.2.1 - Updated dev dependencies, PHP min to 8.0, WP test matrix to 6.6–6.9, aligned configs with shared standards.
 * 1.2.0 - Added in helper method for unsigned_big() (thanks [iniznet](https://github.com/iniznet)), updated dev deps and GH pipelines.
 * 1.1.0 - Added JSON column support, fixed precision issue with floating point column, improved docs (with help from [ZebulanStanphill](https://github.com/ZebulanStanphill))

@@ -148,4 +148,20 @@ class Test_DB_Delta_Translator extends WP_UnitTestCase {
 		$this->assertStringContainsString( 'REFERENCES table(colb)', $indexes[1] );
 		$this->assertStringContainsString( 'ON UPDATE CASCADE', $indexes[1] );
 	}
+
+	/** @testdox It should be possible to translate the indexes without the Foreign Keys, and to translate the Foreign Keys on their own. */
+	public function test_can_translate_foreign_keys_separately(): void {
+		$schema = new Schema( 'test' );
+		$schema->column( 'col1' )->unsigned_int( 11 );
+		$schema->index( 'col1' )->primary();
+		$schema->foreign_key( 'col1' )->reference_column( 'cola' )->reference_table( 'table' )->on_delete( 'CASCADE' );
+
+		$translator = new DB_Delta_Translator();
+
+		$this->assertEquals( array( 'PRIMARY KEY  (col1)' ), $translator->translate_indexes( $schema, false ) );
+		$this->assertEquals(
+			array( 'FOREIGN KEY fk_col1(col1) REFERENCES table(cola) ON DELETE CASCADE' ),
+			$translator->translate_foreign_keys( $schema )
+		);
+	}
 }
