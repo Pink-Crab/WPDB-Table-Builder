@@ -48,8 +48,8 @@ Returns the key_name, either defualt or defined.
 $f_key = new Foreign_Key('id', 'id_key'); // Defined key_name
 $f_key = new Foreign_Key('user');         // Defualt key_name (fk_{colmn_name})
 
-$f_key->get_keyname(); // 'id_key;
-$f_key->get_keyname(); // 'fk_user;
+$f_key->get_key_name(); // 'id_key;
+$f_key->get_key_name(); // 'fk_user;
 ```
 
 ***
